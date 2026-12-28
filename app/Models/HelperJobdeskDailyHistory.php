@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,8 +17,12 @@ use Muhammadyunus1072\TrackHistory\HasTrackHistory;
  * @property int $id
  * @property int|null $employee_whitelists_id
  * @property string|null $employee_whitelists_name
+ * @property Carbon|null $work_date
  * @property int $subject_id
  * @property string $subject_type
+ * @property int|null $task_group_order
+ * @property string|null $task_group_name
+ * @property string|null $activity_name_snapshot
  * @property Carbon|null $start_at
  * @property Carbon|null $finish_at
  * @property string|null $note
@@ -32,8 +37,12 @@ use Muhammadyunus1072\TrackHistory\HasTrackHistory;
 #[Fillable([
     'employee_whitelists_id',
     'employee_whitelists_name',
+    'work_date',
     'subject_id',
     'subject_type',
+    'task_group_order',
+    'task_group_name',
+    'activity_name_snapshot',
     'start_at',
     'finish_at',
     'note',
@@ -41,6 +50,7 @@ use Muhammadyunus1072\TrackHistory\HasTrackHistory;
 ])]
 class HelperJobdeskDailyHistory extends Model
 {
+    /** @use HasFactory<Factory<self>> */
     use HasFactory, HasTrackHistory, SoftDeletes;
 
     /**
@@ -51,6 +61,8 @@ class HelperJobdeskDailyHistory extends Model
     protected function casts(): array
     {
         return [
+            'work_date' => 'date',
+            'task_group_order' => 'integer',
             'start_at' => 'datetime',
             'finish_at' => 'datetime',
             'amount' => 'double',

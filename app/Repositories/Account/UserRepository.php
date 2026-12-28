@@ -5,6 +5,7 @@ namespace App\Repositories\Account;
 use App\Models\User;
 use App\Repositories\MasterDataRepository;
 use Illuminate\Database\Eloquent\Builder;
+use Spatie\Permission\Models\Role;
 
 class UserRepository extends MasterDataRepository
 {
@@ -33,14 +34,17 @@ class UserRepository extends MasterDataRepository
     }
 
     /**
-     * Get the query builder for users datatable, optionally filtered by role.
+     * Get the query builder for users datatable, optionally filtered by role name.
+     *
+     * @return Builder<User>
      */
     public static function datatable(?string $roleName = null): Builder
     {
         $query = User::query()->with('roles');
+        $normalizedRole = trim((string) ($roleName ?? ''));
 
-        if ($roleName) {
-            $query->role($roleName);
+        if ($normalizedRole !== '' && Role::where('name', $normalizedRole)->exists()) {
+            $query->role($normalizedRole);
         }
 
         return $query;

@@ -21,8 +21,17 @@ class Detail extends Component
     #[Validate('required', message: 'Tipe Harus Dipilih', onUpdate: false)]
     public $type = PermissionHelper::TYPE_ALL[0];
 
-    public function mount()
+    public function mount(?int $objId = null): void
     {
+        if ($objId !== null) {
+            $this->objId = $objId;
+        }
+
+        abort_unless(
+            PermissionHelper::isRoutePermitted($this->objId ? 'permission.edit' : 'permission.create'),
+            403
+        );
+
         if ($this->objId) {
             $permission = PermissionRepository::find($this->objId);
 
@@ -49,8 +58,13 @@ class Detail extends Component
         $this->redirectRoute('permission.index');
     }
 
-    public function store()
+    public function store(): void
     {
+        abort_unless(
+            PermissionHelper::isRoutePermitted($this->objId ? 'permission.edit' : 'permission.create'),
+            403
+        );
+
         $this->validate();
 
         $permissionName = PermissionHelper::transform($this->name, $this->type);

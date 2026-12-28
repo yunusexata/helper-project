@@ -3,37 +3,42 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Muhammadyunus1072\TrackHistory\HasTrackHistory;
 
 /**
  * @property int $id
+ * @property int $helper_jobdesk_routine_group_id
+ * @property int $employee_whitelists_id
  * @property string $day
  * @property string $activity_name
  * @property string|null $note
- * @property int $order
+ * @property int $sort_order
  * @property int|null $created_by
  * @property int|null $updated_by
  * @property int|null $deleted_by
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read HelperJobdeskRoutineGroup|null $routineGroup
  */
 #[Fillable([
+    'helper_jobdesk_routine_group_id',
+    'employee_whitelists_id',
     'day',
-    'task_group',
     'activity_name',
     'note',
-    'order',
+    'sort_order',
 ])]
 class HelperJobdeskRoutine extends Model
 {
+    /** @use HasFactory<Factory<self>> */
     use HasFactory, HasTrackHistory, SoftDeletes;
 
     /**
@@ -44,8 +49,30 @@ class HelperJobdeskRoutine extends Model
     protected function casts(): array
     {
         return [
-            'order' => 'integer',
+            'helper_jobdesk_routine_group_id' => 'integer',
+            'employee_whitelists_id' => 'integer',
+            'sort_order' => 'integer',
         ];
+    }
+
+    /**
+     * Get the parent routine group.
+     *
+     * @return BelongsTo<HelperJobdeskRoutineGroup, $this>
+     */
+    public function routineGroup(): BelongsTo
+    {
+        return $this->belongsTo(HelperJobdeskRoutineGroup::class, 'helper_jobdesk_routine_group_id');
+    }
+
+    /**
+     * Get the helper owner whitelist entry.
+     *
+     * @return BelongsTo<EmployeeWhitelist, $this>
+     */
+    public function employeeWhitelist(): BelongsTo
+    {
+        return $this->belongsTo(EmployeeWhitelist::class, 'employee_whitelists_id');
     }
 
     /**
@@ -79,41 +106,12 @@ class HelperJobdeskRoutine extends Model
     }
 
     /**
-     * Get all daily histories logged for this routine.
+     * Get all daily histories logged for this routine item.
      *
      * @return MorphMany<HelperJobdeskDailyHistory, $this>
      */
     public function dailyHistories(): MorphMany
     {
         return $this->morphMany(HelperJobdeskDailyHistory::class, 'subject');
-    }
-
-    /**
-     * Override the TrackHistory insertHistory method to quote columns for PostgreSQL.
-     */
-    public function insertHistory(): void
-    {
-        $arrayObj = $this->getAttributes();
-        $arrayObj['obj_id'] = $arrayObj['id'];
-
-        unset($arrayObj['id']);
-        unset($arrayObj['uuid']);
-
-        $arrayObj['created_at'] = ! empty($arrayObj['created_at']) ? Carbon::parse($arrayObj['created_at'])->format('Y-m-d H:i:s') : null;
-        $arrayObj['updated_at'] = ! empty($arrayObj['updated_at']) ? Carbon::parse($arrayObj['updated_at'])->format('Y-m-d H:i:s') : null;
-        $arrayObj['deleted_at'] = ! empty($arrayObj['deleted_at']) ? Carbon::parse($arrayObj['deleted_at'])->format('Y-m-d H:i:s') : null;
-
-        $tableName = '_history_'.$this->getTable();
-
-        // Safely double-quote all column names to prevent PostgreSQL syntax errors on reserved keywords like "order"
-        $quotedColumns = array_map(fn ($col) => '"'.$col.'"', array_keys($arrayObj));
-
-        $columns = '('.implode(',', $quotedColumns).')';
-        $binding = '(:'.implode(',:', array_keys($arrayObj)).')';
-
-        DB::connection($this->connection)->insert(
-            "INSERT INTO $tableName $columns VALUES $binding",
-            $arrayObj
-        );
     }
 }

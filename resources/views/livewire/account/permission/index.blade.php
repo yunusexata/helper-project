@@ -6,7 +6,7 @@
         </div>
         
         <div>
-            @if(auth()->user()->hasPermissionTo(\App\Helpers\PermissionHelper::transform(\App\Helpers\PermissionHelper::ACCESS_PERMISSION, \App\Helpers\PermissionHelper::TYPE_CREATE)))
+            @if(\App\Helpers\PermissionHelper::isRoutePermitted('permission.create'))
                 <a href="{{ route('permission.create') }}" class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm transition">
                     <span class="material-symbols-outlined text-lg">add</span> Tambah Hak Akses
                 </a>

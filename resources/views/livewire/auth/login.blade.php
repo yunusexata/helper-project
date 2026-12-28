@@ -48,10 +48,8 @@
                 <flux:error name="password" />
             </flux:field>
 
-            <!-- Remember Me -->
-            <div class="pt-1">
-                <flux:checkbox name="remember" label="Ingat saya di perangkat ini" :checked="old('remember')" />
-            </div>
+            <!-- Always Remember Session -->
+            <input type="hidden" name="remember" value="1">
 
             <!-- Submit Button -->
             <div class="pt-2">

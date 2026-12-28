@@ -16,22 +16,37 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Seed roles, permissions, and daily routines
-
-        // Create default administrator user and assign Super Admin role
-
         $this->call([
             RoleAndPermissionSeeder::class,
-            HelperJobdeskRoutineSeeder::class,
             HelperJobdeskHistorySeeder::class,
+            HelperJobdeskRoutineSeeder::class,
             // HelperJobdeskDummyHistorySeeder::class,
         ]);
-        $admin = User::factory()->create([
-            'name' => 'Admin',
-            'email' => 'admin@gmail.com',
-            'password' => Hash::make('123exata'),
-        ]);
 
-        $admin->assignRole('Super Admin');
+        $admin = User::firstOrCreate(
+            ['email' => 'admin@gmail.com'],
+            [
+                'name' => 'Admin',
+                'password' => Hash::make('123exata'),
+                'email_verified_at' => now(),
+            ]
+        );
+
+        if (! $admin->hasRole('Super Admin')) {
+            $admin->assignRole('Super Admin');
+        }
+
+        $staff = User::firstOrCreate(
+            ['email' => 'staff@exata-indonesia.id'],
+            [
+                'name' => 'Staff Exata',
+                'password' => Hash::make('123exata'),
+                'email_verified_at' => now(),
+            ]
+        );
+
+        if (! $staff->hasRole('Staff')) {
+            $staff->assignRole('Staff');
+        }
     }
 }

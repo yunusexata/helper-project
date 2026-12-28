@@ -9,7 +9,7 @@
 
     <!-- Filter Card -->
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 sm:p-6 space-y-4">
-        @auth
+        @if($canExport ?? false)
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     Filter Monitoring
@@ -22,7 +22,7 @@
                     <span>Export Excel</span>
                 </button>
             </div>
-        @endauth
+        @endif
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-6">
             <!-- Petugas Filter -->
@@ -64,7 +64,7 @@
         </div>
     @endif
 
-    @auth
+    @if($canExport ?? false)
         <!-- Export Excel Modal -->
         <x-ui.modal modalId="export-jobdesk-modal" class="max-w-md p-6 sm:p-8" :showCloseButton="true"
             @open-export-modal.window="open = true"
@@ -138,5 +138,5 @@
                 </div>
             </div>
         </x-ui.modal>
-    @endauth
+    @endif
 </div>

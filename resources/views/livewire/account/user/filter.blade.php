@@ -10,10 +10,10 @@
                 wire:model.live="role" 
                 class="relative z-20 w-full appearance-none rounded border border-stroke bg-transparent px-5 py-3 text-black outline-none transition focus:border-primary active:border-primary dark:border-form-strokedark dark:text-white"
             >
-                <option class="text-body dark:bg-boxdark">Seluruh</option>
-                @foreach ($roles as $role)
-                    <option value="{{ $role['id'] }}" class="text-body dark:bg-boxdark">
-                        {{ $role['name'] }}
+                <option value="" class="text-body dark:bg-boxdark">Seluruh</option>
+                @foreach ($roles as $roleItem)
+                    <option value="{{ $roleItem['name'] }}" class="text-body dark:bg-boxdark">
+                        {{ $roleItem['name'] }}
                     </option>
                 @endforeach
             </select>

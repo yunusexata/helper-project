@@ -16,6 +16,9 @@ class DailyJobdeskExport implements Export, WithMultipleSheets
         public int $petugasId,
         public string $startDate,
         public string $endDate,
+        public ?string $search = null,
+        public string $sortBy = 'group_order',
+        public string $sortDirection = 'asc',
     ) {}
 
     /**
@@ -31,7 +34,10 @@ class DailyJobdeskExport implements Export, WithMultipleSheets
         foreach ($period as $date) {
             $sheets[] = new DailyJobdeskPerDateSheet(
                 $this->petugasId,
-                $date->format('Y-m-d')
+                $date->format('Y-m-d'),
+                $this->search,
+                $this->sortBy,
+                $this->sortDirection
             );
         }
 

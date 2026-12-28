@@ -21,8 +21,17 @@ class Detail extends Component
 
     public $accesses = [];
 
-    public function mount()
+    public function mount(?int $objId = null): void
     {
+        if ($objId !== null) {
+            $this->objId = $objId;
+        }
+
+        abort_unless(
+            PermissionHelper::isRoutePermitted($this->objId ? 'role.edit' : 'role.create'),
+            403
+        );
+
         $permissions = PermissionRepository::getIdAndNames();
 
         foreach ($permissions as $permission) {
@@ -100,8 +109,13 @@ class Detail extends Component
         $this->redirectRoute('role.index');
     }
 
-    public function store()
+    public function store(): void
     {
+        abort_unless(
+            PermissionHelper::isRoutePermitted($this->objId ? 'role.edit' : 'role.create'),
+            403
+        );
+
         $this->validate();
 
         $selectedPermissions = [];

@@ -36,10 +36,12 @@ class RoleAndPermissionSeeder extends Seeder
         $adminRole = Role::firstOrCreate(['name' => 'Admin']);
         $adminRole->syncPermissions(Permission::all());
 
-        // Staff: Read on whitelists/routines, CRUD on histories/attachments/requests
+        // Staff: Read on dashboard/whitelists/routines, CRUD on histories/attachments/requests
         $staffRole = Role::firstOrCreate(['name' => 'Staff']);
         $staffRole->syncPermissions([
+            PermissionHelper::transform(PermissionHelper::ACCESS_DASHBOARD, PermissionHelper::TYPE_READ),
             PermissionHelper::transform(PermissionHelper::ACCESS_EMPLOYEE_WHITELIST, PermissionHelper::TYPE_READ),
+            PermissionHelper::transform(PermissionHelper::ACCESS_HELPER_JOBDESK_ROUTINE, PermissionHelper::TYPE_READ),
 
             PermissionHelper::transform(PermissionHelper::ACCESS_HELPER_JOBDESK_DAILY_HISTORY, PermissionHelper::TYPE_CREATE),
             PermissionHelper::transform(PermissionHelper::ACCESS_HELPER_JOBDESK_DAILY_HISTORY, PermissionHelper::TYPE_READ),

@@ -1,16 +1,19 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Fortify\Features;
 
 test('login screen can be rendered', function () {
     $response = $this->get(route('login'));
 
-    $response->assertOk();
+    $response->assertOk()
+        ->assertDontSee('Ingat saya di perangkat ini')
+        ->assertSee('name="remember" value="1"', false);
 });
 
-test('users can authenticate using the login screen', function () {
-    $user = User::factory()->create();
+test('users can authenticate using the login screen and are always remembered automatically', function () {
+    $user = User::factory()->create(['remember_token' => null]);
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,
@@ -19,9 +22,11 @@ test('users can authenticate using the login screen', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertRedirect(route('dashboard', absolute: false))
+        ->assertCookie(Auth::guard('web')->getRecallerName());
 
     $this->assertAuthenticated();
+    expect($user->refresh()->getRememberToken())->not->toBeNull();
 });
 
 test('users can not authenticate with invalid password', function () {

@@ -3,10 +3,13 @@
 namespace App\Livewire\Account\User;
 
 use App\Helpers\Alert;
+use App\Helpers\PermissionHelper;
+use App\Models\EmployeeWhitelist;
 use App\Models\User;
 use App\Repositories\Account\RoleRepository;
 use App\Repositories\Account\UserRepository;
 use Exception;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Attributes\On;
@@ -15,42 +18,55 @@ use Livewire\Component;
 
 class Detail extends Component
 {
-    public $objId;
+    public ?int $objId = null;
 
-    public $roles = [];
+    /**
+     * @var array<int, string>
+     */
+    public array $roles = [];
 
     #[Validate('required', message: 'Nama Harus Diisi', onUpdate: false)]
-    public $name;
+    public string $name = '';
 
     #[Validate('required', message: 'Email Harus Diisi', onUpdate: false)]
     #[Validate('email', message: 'Format Email Tidak Sesuai', onUpdate: false)]
-    public $email;
+    public string $email = '';
 
     #[Validate('required', message: 'Jabatan Harus Dipilih', onUpdate: false)]
-    public $role;
+    public string $role = '';
 
-    public $password;
+    public string $password = '';
 
-    public $upod_type;
-
-    public function mount()
+    public function mount(?int $objId = null): void
     {
-        $this->roles = RoleRepository::getIdAndNames()->pluck('name');
-        $this->role = $this->roles[0];
-        $this->upod_type = User::UPOD_TYPE_GOOGLE;
+        if ($objId !== null) {
+            $this->objId = $objId;
+        }
+
+        abort_unless(
+            PermissionHelper::isRoutePermitted($this->objId ? 'user.edit' : 'user.create'),
+            403
+        );
+
+        /** @var array<int, string> $roleNames */
+        $roleNames = RoleRepository::getIdAndNames()->pluck('name')->values()->all();
+        $this->roles = $roleNames;
+        $this->role = $this->roles[0] ?? '';
 
         if ($this->objId) {
+            /** @var User|null $user */
             $user = UserRepository::find($this->objId);
+            abort_if($user === null, 404);
 
             $this->name = $user->name;
             $this->email = $user->email;
-            $this->role = $user->roles[0]->name;
-            $this->upod_type = $user->upod_type;
+            $firstRole = $user->getRoleNames()->first();
+            $this->role = is_string($firstRole) ? $firstRole : ($this->roles[0] ?? '');
         }
     }
 
     #[On('on-dialog-confirm')]
-    public function onDialogConfirm()
+    public function onDialogConfirm(): void
     {
         if ($this->objId) {
             return;
@@ -58,56 +74,75 @@ class Detail extends Component
 
         $this->name = '';
         $this->email = '';
-        $this->upod_type = User::UPOD_TYPE_GOOGLE;
-        $this->role = $this->roles[0];
+        $this->role = $this->roles[0] ?? '';
         $this->password = '';
     }
 
     #[On('on-dialog-cancel')]
-    public function onDialogCancel()
+    public function onDialogCancel(): void
     {
         $this->redirectRoute('user.index');
     }
 
-    public function store()
+    public function store(): void
     {
+        abort_unless(
+            PermissionHelper::isRoutePermitted($this->objId ? 'user.edit' : 'user.create'),
+            403
+        );
+
         $this->validate();
 
-        $otherUser = UserRepository::findByEmail($this->email);
+        if (! in_array($this->role, $this->roles, true)) {
+            $this->addError('role', 'Jabatan yang dipilih tidak valid.');
+
+            return;
+        }
+
+        $normalizedEmail = strtolower(trim($this->email));
+        $otherUser = UserRepository::findByEmail($normalizedEmail);
         if (! empty($otherUser) && $otherUser->id != $this->objId) {
             Alert::fail($this, 'Gagal', 'Email telah digunakan pada akun yang lainnya. Silahkan gunakan email lain.');
 
             return;
         }
 
-        if (empty($this->objId) && empty($this->password)) {
+        if (empty($this->objId) && trim($this->password) === '') {
             Alert::fail($this, 'Gagal', 'Password Harus Diisi');
 
             return;
         }
 
         $validatedData = [
-            'name' => $this->name,
-            'email' => $this->email,
+            'name' => trim($this->name),
+            'email' => $normalizedEmail,
         ];
 
-        if ($this->role === User::ROLE_SALES) {
-            $validatedData['upod_type'] = $this->upod_type;
+        if (empty($this->objId)) {
+            $validatedData['email_verified_at'] = now();
         }
 
-        if (! empty($this->password)) {
+        if (trim($this->password) !== '') {
             $validatedData['password'] = Hash::make($this->password);
         }
 
         try {
             DB::beginTransaction();
             if ($this->objId) {
+                /** @var User $existingUser */
+                $existingUser = UserRepository::find($this->objId);
+                $previousEmail = $existingUser->email;
+
                 UserRepository::update($this->objId, $validatedData);
+                /** @var User $user */
                 $user = UserRepository::find($this->objId);
                 $user->syncRoles($this->role);
+                EmployeeWhitelist::syncForUser($user, $previousEmail);
             } else {
+                /** @var User $user */
                 $user = UserRepository::create($validatedData);
                 $user->assignRole($this->role);
+                EmployeeWhitelist::syncForUser($user);
             }
             DB::commit();
 
@@ -127,7 +162,7 @@ class Detail extends Component
         }
     }
 
-    public function render()
+    public function render(): View
     {
         return view('livewire.account.user.detail');
     }

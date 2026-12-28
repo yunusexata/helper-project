@@ -4,6 +4,7 @@ namespace App\Livewire\Account\User;
 
 use App\Helpers\Alert;
 use App\Helpers\PermissionHelper;
+use App\Models\User;
 use App\Repositories\Account\UserRepository;
 use App\Traits\Livewire\WithDatatable;
 use Carbon\Carbon;
@@ -15,41 +16,66 @@ class Datatable extends Component
 {
     use WithDatatable;
 
-    public $isCanUpdate;
+    public bool $isCanUpdate = false;
 
-    public $isCanDelete;
+    public bool $isCanDelete = false;
 
     // Filter
-    public $role;
+    public string $role = '';
 
     // Delete Dialog
-    public $targetDeleteId;
+    public ?int $targetDeleteId = null;
 
-    public function onMount()
+    public function onMount(): void
     {
         $authUser = UserRepository::authenticatedUser();
-        $this->isCanUpdate = $authUser->hasPermissionTo(PermissionHelper::transform(PermissionHelper::ACCESS_USER, PermissionHelper::TYPE_UPDATE));
-        $this->isCanDelete = $authUser->hasPermissionTo(PermissionHelper::transform(PermissionHelper::ACCESS_USER, PermissionHelper::TYPE_DELETE));
+        $this->isCanUpdate = PermissionHelper::isRoutePermitted('user.edit', $authUser);
+        $this->isCanDelete = PermissionHelper::isRoutePermitted('user.destroy', $authUser);
+    }
+
+    /**
+     * Apply incoming filter payload and reset pagination.
+     *
+     * @param  array<string, mixed>  $filter
+     */
+    #[On('datatable-add-filter')]
+    public function datatableAddFilter($filter): void
+    {
+        foreach ($filter as $key => $value) {
+            if (property_exists($this, $key)) {
+                $this->$key = $value;
+            }
+        }
+
+        $this->resetPage();
     }
 
     #[On('on-delete-dialog-confirm')]
-    public function onDialogDeleteConfirm()
+    public function onDialogDeleteConfirm(): void
     {
         if (! $this->isCanDelete || $this->targetDeleteId == null) {
             return;
         }
 
+        if ((int) $this->targetDeleteId === (int) auth()->id()) {
+            $this->targetDeleteId = null;
+            Alert::fail($this, 'Gagal', 'Anda tidak dapat menghapus akun Anda sendiri.');
+
+            return;
+        }
+
         UserRepository::delete($this->targetDeleteId);
+        $this->targetDeleteId = null;
         Alert::success($this, 'Berhasil', 'Data berhasil dihapus');
     }
 
     #[On('on-delete-dialog-cancel')]
-    public function onDialogDeleteCancel()
+    public function onDialogDeleteCancel(): void
     {
         $this->targetDeleteId = null;
     }
 
-    public function showDeleteDialog($id)
+    public function showDeleteDialog(int $id): void
     {
         $this->targetDeleteId = $id;
 
@@ -65,6 +91,9 @@ class Datatable extends Component
         );
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function getColumns(): array
     {
         $columns = [
@@ -143,9 +172,12 @@ class Datatable extends Component
         return $columns;
     }
 
+    /**
+     * @return Builder<User>
+     */
     public function getQuery(): Builder
     {
-        return UserRepository::datatable($this->role);
+        return UserRepository::datatable($this->role !== '' ? $this->role : null);
     }
 
     public function getView(): string

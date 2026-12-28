@@ -20,22 +20,23 @@ return new class extends Migration
         });
     }
 
-    public function down()
+    public function down(): void
     {
         Schema::dropIfExists('employee_whitelists');
         Schema::dropIfExists('_history_employee_whitelists');
     }
 
-    private function scheme(Blueprint $table, $is_history = false)
+    private function scheme(Blueprint $table, bool $is_history = false): void
     {
-
         $table->id();
 
         if ($is_history) {
             $table->bigInteger('obj_id')->unsigned();
+            $table->unsignedBigInteger('user_id')->nullable();
             $table->string('employee_id');
             $table->string('email');
         } else {
+            $table->unsignedBigInteger('user_id')->nullable()->index('employee_whitelists_user_id_idx');
             $table->string('employee_id')->unique();
             $table->string('email')->unique();
         }

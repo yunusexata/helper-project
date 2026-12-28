@@ -43,10 +43,6 @@ class MenuHelper
             ],
         ];
 
-        // if (auth()->check() && !auth()->user()->hasRole(\App\Models\User::ROLE_CLIENT)) {
-        //     $items[] =
-        // }
-
         return $items;
     }
 

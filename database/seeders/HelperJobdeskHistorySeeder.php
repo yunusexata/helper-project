@@ -3,8 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\EmployeeWhitelist;
-use App\Models\HelperJobdeskDailyHistory;
-use App\Models\HelperJobdeskRoutine;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -16,7 +14,6 @@ class HelperJobdeskHistorySeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Create 3 Helpers (Users + EmployeeWhitelist)
         $helpersData = [
             [
                 'name' => 'Pak Musa',
@@ -24,12 +21,15 @@ class HelperJobdeskHistorySeeder extends Seeder
                 'employee_id' => 'EMP-001',
                 'division' => 'Helper Office',
             ],
+            // [
+            //     'name' => 'Pak Budi',
+            //     'email' => 'budi@exata-indonesia.id',
+            //     'employee_id' => 'EMP-002',
+            //     'division' => 'Helper Office',
+            // ],
         ];
 
-        $firstWhitelist = null;
-
-        foreach ($helpersData as $index => $data) {
-            // Create user
+        foreach ($helpersData as $data) {
             $user = User::firstOrCreate(
                 ['email' => $data['email']],
                 [
@@ -39,53 +39,23 @@ class HelperJobdeskHistorySeeder extends Seeder
                 ]
             );
 
-            // Assign Spatie Role
             if (! $user->hasRole('Helper')) {
                 $user->assignRole('Helper');
             }
 
-            // Create Whitelist
             $whitelist = EmployeeWhitelist::firstOrCreate(
                 ['email' => $data['email']],
                 [
+                    'user_id' => $user->id,
                     'employee_id' => $data['employee_id'],
                     'name' => $data['name'],
                     'division' => $data['division'],
                 ]
             );
 
-            if ($index === 0) {
-                $firstWhitelist = $whitelist;
+            if ($whitelist->user_id !== $user->id) {
+                $whitelist->update(['user_id' => $user->id]);
             }
-        }
-
-        // 2. Create sample history logs for today for Budi Santoso (first helper)
-        if ($firstWhitelist) {
-            // $todayDayName = strtolower(now()->locale('id')->dayName);
-
-            // Get routines of today
-            // $routines = HelperJobdeskRoutine::where('day', $todayDayName)
-            //     ->orderBy('order')
-            //     ->get();
-
-            // // Mark the first two routines as completed today
-            // foreach ($routines->take(2) as $index => $routine) {
-            //     HelperJobdeskDailyHistory::firstOrCreate(
-            //         [
-            //             'employee_whitelists_id' => $firstWhitelist->id,
-            //             'subject_id' => $routine->id,
-            //             'subject_type' => HelperJobdeskRoutine::class,
-            //         ],
-            //         [
-            //             'employee_whitelists_name' => $firstWhitelist->name,
-            //             'start_at' => now()->subHours(4 - $index),
-            //             'finish_at' => now()->subHours(3 - $index),
-            //             'note' => 'Aktivitas rutin dikerjakan dengan baik.',
-            //             'created_at' => now(),
-            //             'updated_at' => now(),
-            //         ]
-            //     );
-            // }
         }
     }
 }

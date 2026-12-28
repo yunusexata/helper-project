@@ -2,19 +2,20 @@
 
 namespace App\Livewire\HelperJobdesk\History;
 
-use App\Models\EmployeeWhitelist;
 use App\Models\HelperJobdeskDailyHistoryAttachment;
-use App\Models\HelperJobdeskRequest;
-use App\Models\HelperJobdeskRoutine;
-use App\Models\User;
+use App\Services\HelperJobdesk\DailyJobdeskQueryService;
 use App\Traits\Livewire\WithDatatable;
-use Illuminate\Support\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use stdClass;
 
 class Datatable extends Component
 {
-    use WithDatatable;
+    use WithDatatable {
+        datatableSort as traitDatatableSort;
+    }
 
     /**
      * Selected Helper user ID.
@@ -27,39 +28,55 @@ class Datatable extends Component
     public ?string $tanggal = null;
 
     /**
+     * Selected status filter for the datatable only ('', 'completed', 'in_progress', 'pending').
+     */
+    public string $statusFilter = '';
+
+    /**
      * Mounted component hook.
      */
     public function onMount(): void
     {
         $this->keyword_filter = true;
-        $this->sortBy = 'start_at';
+        $this->sortBy = 'group_order';
         $this->sortDirection = 'asc';
-        $this->length = 100;
+        $this->length = 500;
     }
 
     /**
-     * Get Employee Whitelist ID for the selected helper user ID.
+     * Reset pagination when status filter changes.
      */
-    protected function getWhitelistId(): ?int
+    public function updatingStatusFilter(): void
     {
-        if (! $this->petugasId) {
-            return null;
-        }
+        $this->resetPage();
+    }
 
-        $user = User::find($this->petugasId);
-        if (! $user) {
-            return null;
-        }
+    /**
+     * Broadcast search keyword updates so parent page export uses the applied search filter.
+     */
+    public function updatedSearch(): void
+    {
+        $this->dispatch('history-search-updated', search: trim((string) ($this->search ?? '')));
+    }
 
-        $whitelist = EmployeeWhitelist::where('email', $user->email)->first();
+    /**
+     * Sort datatable and broadcast active sort config so parent export replicates it.
+     */
+    public function datatableSort(mixed $field): void
+    {
+        $this->traitDatatableSort($field);
 
-        return $whitelist?->id;
+        $this->dispatch(
+            'history-sort-updated',
+            sortBy: (string) ($this->sortBy ?: 'group_order'),
+            sortDirection: (string) ($this->sortDirection ?: 'asc')
+        );
     }
 
     /**
      * Resolve the row CSS classes based on completion status.
      */
-    protected function getRowClass($item): string
+    protected function getRowClass(stdClass $item): string
     {
         if (! empty($item->finish_at)) {
             return 'bg-emerald-50/40 dark:bg-emerald-950/10 border-emerald-100 dark:border-emerald-950/20';
@@ -73,27 +90,34 @@ class Datatable extends Component
     }
 
     /**
-     * Define the datatable columns.
+     * Define the datatable columns (1 row per individual item or request).
+     *
+     * @return array<int, array<string, mixed>>
      */
     public function getColumns(): array
     {
         return [
             [
                 'key' => 'task_type',
-                'name' => 'Tipe / Kategori',
+                'name' => 'Tipe',
                 'sortable' => true,
-                'class' => fn ($item) => $this->getRowClass($item).' w-36 align-top',
+                'searchable' => true,
+                'class' => fn($item) => $this->getRowClass($item) . ' w-32 align-top',
                 'render' => function ($item) {
                     if ($item->task_type === 'Request') {
-                        return '<div class="space-y-1">
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-yellow-100 text-yellow-800 dark:bg-yellow-950/40 dark:text-blue-400">
-                                <span class="material-symbols-outlined text-xs">assignment_add</span> Request
-                            </span>
-                        </div>';
+                        $html = '';
+
+                        if (! empty($item->request_type)) {
+                            $html .= '<div>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300 border border-purple-200/60">' . e((string) $item->request_type) . '</span>
+                            </div>';
+                        }
+
+                        return $html . '</div>';
                     }
 
                     return '<div class="space-y-1">
-                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
                             <span class="material-symbols-outlined text-xs">checklist</span> Rutinitas
                         </span>
                     </div>';
@@ -103,35 +127,23 @@ class Datatable extends Component
                 'key' => 'activity_name',
                 'name' => 'Nama Aktivitas',
                 'sortable' => true,
-                'class' => fn ($item) => $this->getRowClass($item).' font-medium align-top min-w-[240px]',
+                'searchable' => true,
+                'class' => fn($item) => $this->getRowClass($item) . ' font-medium align-top min-w-[240px] whitespace-normal',
                 'render' => function ($item) {
-                    if ($item->task_type === 'Rutinitas') {
-                        $activities = explode('|||', $item->activity_name ?? '');
-                        $html = '<div class="space-y-2">';
-                        $html .= '<div class="text-xs font-extrabold uppercase tracking-wide text-slate-900 dark:text-white">Grup '.e($item->category).' ('.count($activities).' Aktivitas)</div>';
-                        $html .= '<ul class="space-y-1 bg-slate-50/70 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">';
-                        foreach ($activities as $act) {
-                            if (trim($act) === '') {
-                                continue;
-                            }
-                            $html .= '<li class="flex items-start gap-1.5 text-xs text-slate-700 dark:text-slate-300">';
-                            $html .= '<span class="material-symbols-outlined text-sm text-blue-500 flex-shrink-0 mt-0.5 select-none">task_alt</span>';
-                            $html .= '<span>'.e(trim($act)).'</span>';
-                            $html .= '</li>';
-                        }
-                        $html .= '</ul>';
-                        $html .= '</div>';
 
-                        return $html;
+                    $html = '<div class="text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug uppercase">' . $item->activity_name . '</div>';
+
+                    if (! empty($item->routine_note)) {
+                        $html .= '<div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">' . e((string) $item->routine_note) . '</div>';
                     }
 
-                    return '<div class="text-sm font-semibold text-slate-800 dark:text-slate-200">'.e($item->activity_name).'</div>';
+                    return $html;
                 },
             ],
             [
                 'name' => 'Status',
                 'sortable' => false,
-                'class' => fn ($item) => $this->getRowClass($item).' w-32 text-center align-top',
+                'class' => fn($item) => $this->getRowClass($item) . ' w-32 text-center align-top',
                 'render' => function ($item) {
                     if (! empty($item->finish_at)) {
                         return '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400">
@@ -154,10 +166,13 @@ class Datatable extends Component
                 'key' => 'start_at',
                 'name' => 'Jam Mulai',
                 'sortable' => true,
-                'class' => fn ($item) => $this->getRowClass($item).' text-center w-28 align-top text-xs font-semibold',
+                'searchable' => false,
+                'class' => fn($item) => $this->getRowClass($item) . ' text-center w-24 align-top text-xs font-semibold',
                 'render' => function ($item) {
-                    return ! empty($item->start_at)
-                        ? Carbon::parse($item->start_at)->format('H:i')
+                    $formatted = DailyJobdeskQueryService::formatTimeWib($item->start_at ?? null);
+
+                    return $formatted !== '-'
+                        ? $formatted
                         : '<span class="text-slate-400">-</span>';
                 },
             ],
@@ -165,10 +180,11 @@ class Datatable extends Component
                 'key' => 'finish_at',
                 'name' => 'Jam Selesai',
                 'sortable' => true,
-                'class' => fn ($item) => $this->getRowClass($item).' text-center w-28 align-top text-xs font-semibold',
+                'searchable' => false,
+                'class' => fn($item) => $this->getRowClass($item) . ' text-center w-24 align-top text-xs font-semibold',
                 'render' => function ($item) {
                     if (! empty($item->finish_at)) {
-                        return Carbon::parse($item->finish_at)->format('H:i');
+                        return DailyJobdeskQueryService::formatTimeWib($item->finish_at);
                     }
 
                     if (! empty($item->start_at)) {
@@ -181,39 +197,24 @@ class Datatable extends Component
             [
                 'name' => 'Durasi',
                 'sortable' => false,
-                'class' => fn ($item) => $this->getRowClass($item).' text-center w-28 align-top text-xs font-semibold',
+                'class' => fn($item) => $this->getRowClass($item) . ' text-center w-24 align-top text-xs font-semibold',
                 'render' => function ($item) {
-                    if (empty($item->start_at) || empty($item->finish_at)) {
-                        return '<span class="text-slate-400">-</span>';
-                    }
+                    $duration = DailyJobdeskQueryService::formatDuration($item->start_at ?? null, $item->finish_at ?? null);
 
-                    $start = Carbon::parse($item->start_at)->setTimezone('Asia/Jakarta');
-                    $finish = Carbon::parse($item->finish_at)->setTimezone('Asia/Jakarta');
-
-                    $diffInSeconds = max(0, $start->diffInSeconds($finish));
-                    $hours = floor($diffInSeconds / 3600);
-                    $minutes = floor(($diffInSeconds % 3600) / 60);
-
-                    if ($hours > 0) {
-                        $duration = "{$hours} jam {$minutes} mnt";
-                    } elseif ($minutes > 0) {
-                        $duration = "{$minutes} menit";
-                    } else {
-                        $seconds = $diffInSeconds % 60;
-                        $duration = "{$seconds} dtk";
-                    }
-
-                    return '<span class="text-slate-700 dark:text-slate-200 font-bold">'.$duration.'</span>';
+                    return $duration !== '-'
+                        ? '<span class="text-slate-700 dark:text-slate-200 font-bold">' . $duration . '</span>'
+                        : '<span class="text-slate-400">-</span>';
                 },
             ],
             [
                 'key' => 'logged_note',
                 'name' => 'Catatan Laporan',
                 'sortable' => false,
-                'class' => fn ($item) => $this->getRowClass($item).' text-xs align-top max-w-[200px]',
+                'searchable' => true,
+                'class' => fn($item) => $this->getRowClass($item) . ' text-xs align-top max-w-[200px] whitespace-normal',
                 'render' => function ($item) {
                     if (! empty($item->logged_note)) {
-                        return '<span class="italic text-slate-650 dark:text-slate-350">"'.e($item->logged_note).'"</span>';
+                        return '<span class="italic text-slate-600 dark:text-slate-300">"' . e((string) $item->logged_note) . '"</span>';
                     }
 
                     return '<span class="text-slate-400">-</span>';
@@ -222,14 +223,14 @@ class Datatable extends Component
             [
                 'name' => 'Bukti Foto',
                 'sortable' => false,
-                'class' => fn ($item) => $this->getRowClass($item).' align-top w-36',
+                'class' => fn($item) => $this->getRowClass($item) . ' align-top w-32',
                 'render' => function ($item) {
                     if (! empty($item->attachments) && $item->attachments->isNotEmpty()) {
                         $html = '<div class="flex gap-1.5 overflow-x-auto max-w-[140px]">';
                         foreach ($item->attachments as $att) {
-                            $url = asset('storage/'.$att->path);
-                            $html .= '<a href="'.$url.'" target="_blank" class="size-8 rounded-lg border border-slate-200 overflow-hidden flex-shrink-0 bg-slate-100 hover:opacity-80 transition">';
-                            $html .= '<img src="'.$url.'" class="object-cover w-full h-full" alt="Bukti">';
+                            $url = asset('storage/' . $att->path);
+                            $html .= '<a href="' . $url . '" target="_blank" class="size-8 rounded-lg border border-slate-200 overflow-hidden shrink-0 bg-slate-100 hover:opacity-80 transition">';
+                            $html .= '<img src="' . $url . '" class="object-cover w-full h-full" alt="Bukti">';
                             $html .= '</a>';
                         }
                         $html .= '</div>';
@@ -244,121 +245,52 @@ class Datatable extends Component
     }
 
     /**
-     * Get the query builder instance executing the UNION between grouped routines and requests.
+     * Get the unified per-item query from DailyJobdeskQueryService.
      */
-    public function getQuery()
+    public function getQuery(): Builder
     {
         if (! $this->petugasId || ! $this->tanggal) {
             return DB::table('helper_jobdesk_routines')->whereRaw('1 = 0');
         }
 
-        $whitelistId = $this->getWhitelistId() ?? 0;
-        $dayName = strtolower(Carbon::parse($this->tanggal)->locale('id')->dayName);
-        $driver = DB::connection()->getDriverName();
-        $groupConcat = $driver === 'sqlite'
-            ? "GROUP_CONCAT(r.activity_name, '|||')"
-            : "STRING_AGG(r.activity_name, '|||')";
+        $whitelistId = DailyJobdeskQueryService::resolveWhitelistId($this->petugasId) ?? 0;
 
-        $orderCol = DB::connection()->getDriverName() === 'mysql' ? 'r.`order`' : 'r."order"';
-
-        // 1. Grouped Routines for the selected day (1 row per task_group)
-        $routinesQuery = DB::table('helper_jobdesk_routines as r')
-            ->leftJoin('helper_jobdesk_daily_histories as h', function ($join) use ($whitelistId) {
-                $join->on('h.subject_id', '=', 'r.id')
-                    ->where('h.subject_type', '=', HelperJobdeskRoutine::class)
-                    ->where('h.employee_whitelists_id', '=', $whitelistId)
-                    ->whereDate('h.created_at', '=', $this->tanggal)
-                    ->whereNull('h.deleted_at');
-            })
-            ->where('r.day', '=', $dayName)
-            ->whereNull('r.deleted_at')
-            ->groupBy('r.task_group')
-            ->select([
-                DB::raw("'Rutinitas' as task_type"),
-                'r.task_group as category',
-                DB::raw("{$groupConcat} as activity_name"),
-                DB::raw('MAX(h.id) as history_id'),
-                DB::raw('MAX(h.start_at) as start_at'),
-                DB::raw('MAX(h.finish_at) as finish_at'),
-                DB::raw('MAX(h.note) as logged_note'),
-                DB::raw("MIN({$orderCol}) as sort_order"),
-            ]);
-
-        // 2. All Ad-hoc Requests logged for that helper on that date
-        $requestsQuery = DB::table('helper_jobdesk_requests as req')
-            ->leftJoin('helper_jobdesk_daily_histories as h', function ($join) use ($whitelistId) {
-                $join->on('h.subject_id', '=', 'req.id')
-                    ->where('h.subject_type', '=', HelperJobdeskRequest::class)
-                    ->where('h.employee_whitelists_id', '=', $whitelistId)
-                    ->whereDate('h.created_at', '=', $this->tanggal)
-                    ->whereNull('h.deleted_at');
-            })
-            ->where('req.employee_whitelists_id', '=', $whitelistId)
-            ->whereDate('req.created_at', '=', $this->tanggal)
-            ->whereNull('req.deleted_at')
-            ->select([
-                DB::raw("'Request' as task_type"),
-                DB::raw("'Request' as category"),
-                'req.activity_name as activity_name',
-                'h.id as history_id',
-                'h.start_at as start_at',
-                'h.finish_at as finish_at',
-                'h.note as logged_note',
-                DB::raw('9999 as sort_order'),
-            ]);
-
-        $unionQuery = $routinesQuery->unionAll($requestsQuery);
-
-        return DB::query()->fromSub($unionQuery, 'combined_jobdesks');
+        return DailyJobdeskQueryService::buildDailyRowsQuery($whitelistId, $this->tanggal);
     }
 
     /**
-     * Process query with search and custom sorting.
+     * Process query with search and safe allow-listed sorting.
      */
-    public function datatableGetProcessedQuery()
+    public function datatableGetProcessedQuery(): Builder
     {
-        $columns = $this->getColumns();
         $query = $this->getQuery();
-        $search = $this->search;
-        $sortBy = $this->sortBy;
-        $sortDirection = $this->sortDirection ?: 'asc';
-        $driver = DB::connection()->getDriverName();
-        $likeOperator = $driver === 'pgsql' ? 'ILIKE' : 'LIKE';
 
-        $query->when($search, function ($query) use ($search, $columns, $likeOperator) {
-            $query->where(function ($query) use ($columns, $search, $likeOperator) {
-                foreach ($columns as $col) {
-                    if (
-                        isset($col['key'])
-                        && (! isset($col['searchable']) || (isset($col['searchable']) && $col['searchable']))
-                    ) {
-                        $query->orWhere($col['key'], $likeOperator, "%$search%");
-                    }
-                }
-            });
-        });
-
-        $query->when($sortBy, function ($query) use ($sortBy, $sortDirection) {
-            if ($sortBy === 'start_at') {
-                $query->orderByRaw("CASE WHEN start_at IS NULL THEN 1 ELSE 0 END, start_at {$sortDirection}, sort_order ASC");
-            } else {
-                $query->orderBy($sortBy, $sortDirection);
-            }
-        });
+        DailyJobdeskQueryService::applyStatusFilter($query, $this->statusFilter);
+        DailyJobdeskQueryService::applySearchFilter($query, is_string($this->search) ? $this->search : null);
+        DailyJobdeskQueryService::applySort(
+            $query,
+            is_string($this->sortBy) ? $this->sortBy : 'group_order',
+            is_string($this->sortDirection) ? $this->sortDirection : 'asc'
+        );
 
         return $query;
     }
 
     /**
-     * Fetch data and attach photo attachments in one batch query without calling non-existent parent method.
+     * Fetch paginated data and attach photo attachments in one batch query.
+     *
+     * @return LengthAwarePaginator<int, stdClass>
      */
-    public function datatableGetData()
+    public function datatableGetData(): LengthAwarePaginator
     {
+        /** @var LengthAwarePaginator<int, stdClass> $paginated */
         $paginated = $this->datatablePaginate($this->datatableGetProcessedQuery());
-        $historyIds = collect($paginated->items())->pluck('history_id')->filter()->unique()->toArray();
+        $historyIds = collect($paginated->items())->pluck('history_id')->filter()->unique()->values()->all();
 
         $attachments = ! empty($historyIds)
-            ? HelperJobdeskDailyHistoryAttachment::whereIn('helper_jobdesk_daily_histories', $historyIds)->get()->groupBy('helper_jobdesk_daily_histories')
+            ? HelperJobdeskDailyHistoryAttachment::whereIn('helper_jobdesk_daily_histories', $historyIds)
+            ->get()
+            ->groupBy('helper_jobdesk_daily_histories')
             : collect();
 
         foreach ($paginated->items() as $item) {

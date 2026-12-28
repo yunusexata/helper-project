@@ -22,11 +22,11 @@ class Datatable extends Component
     // Delete Dialog
     public $targetDeleteId;
 
-    public function onMount()
+    public function onMount(): void
     {
         $authUser = UserRepository::authenticatedUser();
-        $this->isCanUpdate = $authUser->hasPermissionTo(PermissionHelper::transform(PermissionHelper::ACCESS_PERMISSION, PermissionHelper::TYPE_UPDATE));
-        $this->isCanDelete = $authUser->hasPermissionTo(PermissionHelper::transform(PermissionHelper::ACCESS_PERMISSION, PermissionHelper::TYPE_DELETE));
+        $this->isCanUpdate = PermissionHelper::isRoutePermitted('permission.edit', $authUser);
+        $this->isCanDelete = PermissionHelper::isRoutePermitted('permission.destroy', $authUser);
     }
 
     #[On('on-delete-dialog-confirm')]

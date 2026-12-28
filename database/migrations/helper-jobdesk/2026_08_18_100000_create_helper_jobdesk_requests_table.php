@@ -20,25 +20,28 @@ return new class extends Migration
         });
     }
 
-    public function down()
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
     {
         Schema::dropIfExists('helper_jobdesk_requests');
         Schema::dropIfExists('_history_helper_jobdesk_requests');
     }
 
-    private function scheme(Blueprint $table, $is_history = false)
+    private function scheme(Blueprint $table, bool $isHistory = false): void
     {
-
         $table->id();
 
-        if ($is_history) {
+        if ($isHistory) {
             $table->bigInteger('obj_id')->unsigned();
         } else {
             $table->index('day', 'helper_jobdesk_requests_day_idx');
-            $table->index('employee_whitelists_id', 'helper_jobdesk_requests_employee_whitelists_id_idx');
+            $table->index(['employee_whitelists_id', 'work_date'], 'helper_jobdesk_requests_owner_date_idx');
         }
 
         $table->string('day');
+        $table->date('work_date')->nullable();
         $table->text('activity_name');
         $table->text('note')->nullable();
         $table->unsignedBigInteger('employee_whitelists_id')->nullable();

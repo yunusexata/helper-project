@@ -115,27 +115,41 @@
     {{-- preloader end --}}
 
     @auth
-        <div class="min-h-screen xl:flex">
-            @include('layouts.backdrop')
-            @include('layouts.sidebar')
+        @php
+            $hideHelperNavbar = request()->routeIs('dashboard', 'home') && auth()->user()->hasRole('Helper');
+        @endphp
 
-            <div class="flex-1 transition-all duration-300 ease-in-out flex flex-col min-h-screen"
-                :class="{
-                    'xl:ml-[290px]': $store.sidebar.isExpanded || $store.sidebar.isHovered,
-                    'xl:ml-[90px]': !$store.sidebar.isExpanded && !$store.sidebar.isHovered,
-                    'ml-0': $store.sidebar.isMobileOpen
-                }">
-                <!-- app header start -->
-                @include('layouts.app-header')
-                <!-- app header end -->
-                
-                <main class="flex-grow p-4 mx-auto w-full max-w-7xl md:p-6">
+        @if($hideHelperNavbar)
+            <div class="min-h-screen flex flex-col">
+                <main class="flex-grow p-2 sm:p-4 mx-auto w-full max-w-7xl">
                     @yield('header')
                     {{ $slot ?? '' }}
                     @yield('content')
                 </main>
             </div>
-        </div>
+        @else
+            <div class="min-h-screen xl:flex">
+                @include('layouts.backdrop')
+                @include('layouts.sidebar')
+
+                <div class="flex-1 transition-all duration-300 ease-in-out flex flex-col min-h-screen"
+                    :class="{
+                        'xl:ml-[290px]': $store.sidebar.isExpanded || $store.sidebar.isHovered,
+                        'xl:ml-[90px]': !$store.sidebar.isExpanded && !$store.sidebar.isHovered,
+                        'ml-0': $store.sidebar.isMobileOpen
+                    }">
+                    <!-- app header start -->
+                    @include('layouts.app-header')
+                    <!-- app header end -->
+                    
+                    <main class="flex-grow p-4 mx-auto w-full max-w-7xl md:p-6">
+                        @yield('header')
+                        {{ $slot ?? '' }}
+                        @yield('content')
+                    </main>
+                </div>
+            </div>
+        @endif
     @else
         <!-- Guest Clean Layout (No Sidebar, No Navbar Menus) -->
         <div class="min-h-screen flex flex-col justify-between">
